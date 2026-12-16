@@ -155,8 +155,13 @@ async function fazer(p, R) {
   const servico = servicoSugerido(p, R)
   anota(`modo ${modoEnvio ? 'ENVIAR' : 'TESTE'} · tipo ${p.braslab_tipo} (${tipoCod}) · produto ${p.braslab_produto} · serviço ${servico || 'nenhum'}`)
 
-  await page.goto(`${BRASLAB}/laboratorio`, { waitUntil: 'domcontentloaded' })
-  if (new URL(page.url()).pathname.startsWith('/auth')) { await entrar(); await page.goto(`${BRASLAB}/laboratorio`, { waitUntil: 'domcontentloaded' }) }
+  // entra (se ainda não entrou) e abre "Lentes+servicos" pelo menu, como uma pessoa faria (a página não abre direto pelo endereço)
+  await entrar()
+  await page.goto(`${BRASLAB}/`, { waitUntil: 'domcontentloaded' })
+  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
+  const menu = page.getByRole('link', { name: /Lentes\s*\+\s*servi/i }).first()
+  if (await menu.count()) { await menu.evaluate((el) => el.click()).catch(() => {}); await page.waitForURL(/laboratorio/, { timeout: TEMPO }).catch(() => {}) }
+  else anota('menu Lentes+servicos não encontrado na página inicial')
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {})
   const pronto = await page.locator('#oc, #longeEsfericoOD, [role=tab]').first().waitFor({ timeout: 30000 }).then(() => true).catch(() => false)
   const diag = await page.evaluate(() => ({ caminho: location.pathname, titulo: document.title.slice(0, 60), campos: document.querySelectorAll('input,select').length,
