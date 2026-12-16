@@ -157,7 +157,13 @@ async function fazer(p, R) {
 
   await page.goto(`${BRASLAB}/laboratorio`, { waitUntil: 'domcontentloaded' })
   if (new URL(page.url()).pathname.startsWith('/auth')) { await entrar(); await page.goto(`${BRASLAB}/laboratorio`, { waitUntil: 'domcontentloaded' }) }
-  await page.waitForTimeout(2500)
+  await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {})
+  const pronto = await page.locator('#oc, #longeEsfericoOD, [role=tab]').first().waitFor({ timeout: 30000 }).then(() => true).catch(() => false)
+  const diag = await page.evaluate(() => ({ caminho: location.pathname, titulo: document.title.slice(0, 60), campos: document.querySelectorAll('input,select').length,
+    texto: (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 300) })).catch(() => ({}))
+  anota(`tela do pedido ${pronto ? 'carregou' : 'NÃO carregou'}: ${JSON.stringify(diag)}`)
+  if (!pronto) { await foto('tela'); throw new Error('A tela Lentes+serviços não carregou: ' + JSON.stringify(diag).slice(0, 250)) }
+  await page.waitForTimeout(1500)
   // aceita o aviso de entrada ("Estou de acordo"), se aparecer
   const acordo = page.getByRole('button', { name: 'Estou de acordo' })
   if (await acordo.isVisible().catch(() => false)) { await acordo.click(); anota('aviso inicial: estou de acordo') }
