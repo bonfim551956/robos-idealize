@@ -1,0 +1,41 @@
+# Robô de Pedidos de Lente (Óticas Idealize). Pega os pedidos APROVADOS pelo diretor na tela "Pedidos de lente"
+# e preenche o pedido no WebPedidos da Braslab. Em modo TESTE não envia nada: só preenche e tira prints.
+# Roda a cada 10 minutos (se a fila estiver vazia, termina em segundos) ou na mão em "Run workflow".
+name: Pedidos de Lente (Braslab)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 10-23 * * 1-6'
+concurrency: { group: pedidos-lente, cancel-in-progress: false }
+permissions: { contents: read }
+jobs:
+  pedido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: pedidos-lente } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ver se tem pedido na fila
+        id: fila
+        run: |
+          KEY=$(grep -o "eyJ[A-Za-z0-9_.-]*" fazer-pedido.mjs | head -1)
+          N=$(curl -s "https://xxmrdadnchxdsfinvzsp.supabase.co/rest/v1/pedidos_lente?select=id&status=eq.APROVADO&robo_situacao=eq.AGUARDANDO" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" | grep -o '"id"' | wc -l)
+          echo "Pedidos na fila: $N"
+          echo "n=$N" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.fila.outputs.n != '0'
+        with: { node-version: 20 }
+      - uses: actions/cache@v4
+        if: steps.fila.outputs.n != '0'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-1.48.2
+      - run: npm install --no-audit --no-fund
+        if: steps.fila.outputs.n != '0'
+      - run: npx playwright install --with-deps chromium
+        if: steps.fila.outputs.n != '0'
+      - run: node fazer-pedido.mjs
+        if: steps.fila.outputs.n != '0'
+        env:
+          BRASLAB_LOGIN: ${{ secrets.BRASLAB_LOGIN }}
+          BRASLAB_SENHA: ${{ secrets.BRASLAB_SENHA }}
