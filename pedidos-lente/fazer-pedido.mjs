@@ -68,8 +68,18 @@ async function entrar() {
   if (!BRASLAB_LOGIN || !BRASLAB_SENHA) throw new Error('Login da Braslab não configurado (Secrets).')
   await page.goto(`${BRASLAB}/auth/login?acesso=braslab-prod&sistema=otica`, { waitUntil: 'domcontentloaded' })
   if (!new URL(page.url()).pathname.startsWith('/auth')) return
+  await page.waitForTimeout(3000)
   const u = page.getByPlaceholder('Informe seu login')
-  await u.waitFor()
+  const achou = await u.waitFor({ timeout: 20000 }).then(() => true).catch(() => false)
+  if (!achou) {
+    // diagnóstico do login (sem dados de cliente): caminho, título, campos e começo do texto
+    const d = await page.evaluate(() => ({ caminho: location.pathname + location.search, titulo: document.title.slice(0, 80),
+      campos: [...document.querySelectorAll('input,button')].map((e) => `${e.tagName}:${e.type || ''}:${e.id || e.name || ''}:${e.placeholder || e.innerText || ''}`.slice(0, 80)).slice(0, 20),
+      texto: (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 400) })).catch(() => ({}))
+    console.log('Login Braslab — tela encontrada:', JSON.stringify(d))
+    await foto('login')
+    throw new Error('Tela de login da Braslab diferente do esperado: ' + JSON.stringify(d).slice(0, 600))
+  }
   await u.fill(BRASLAB_LOGIN)
   await page.getByPlaceholder('Informe sua senha').fill(BRASLAB_SENHA)
   await page.getByRole('button', { name: 'ENTRAR' }).click()
@@ -226,7 +236,7 @@ async function principal() {
   const fila = await adm(`pedidos_lente?select=*&status=eq.APROVADO&robo_situacao=eq.AGUARDANDO&order=aprovado_em.asc&limit=${MAX_PEDIDOS}`)
   console.log(`Fila: ${fila.length} pedido(s). Modo: ${modoEnvio ? 'ENVIAR' : 'TESTE'}`)
   if (!fila.length) return
-  await abrir(); await entrar()
+  await abrir()
   for (const p0 of fila) {
     // reserva o pedido (se outro robô já pegou, pula)
     const r = await patch(p0.id, { robo_situacao: 'PROCESSANDO', robo_em: new Date().toISOString(), robo_tentativas: (p0.robo_tentativas || 0) + 1 }, '&robo_situacao=eq.AGUARDANDO')
