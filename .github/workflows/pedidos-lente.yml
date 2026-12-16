@@ -4,8 +4,7 @@
 name: Pedidos de Lente (Braslab)
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '*/10 10-23 * * 1-6'
+  # agendamento desligado: o robô agora roda na Vercel em São Paulo (a Braslab bloqueia acesso de fora do Brasil)
 concurrency: { group: pedidos-lente, cancel-in-progress: false }
 permissions: { contents: read }
 jobs:
